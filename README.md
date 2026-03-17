@@ -1,4 +1,6 @@
-# MADEIRA Memory
+# ECHO
+
+**Experience & Context History Optimizer**
 
 Persistent memory system for LLM agents with lesson learning and context retrieval.
 
@@ -13,18 +15,18 @@ Persistent memory system for LLM agents with lesson learning and context retriev
 ## Installation
 
 ```bash
-pip install git+https://github.com/DarrellBest/madeira-memory.git
+pip install git+https://github.com/DarrellBest/echo.git
 ```
 
 With embeddings support:
 ```bash
-pip install git+https://github.com/DarrellBest/madeira-memory.git[transformers]
+pip install git+https://github.com/DarrellBest/echo.git[transformers]
 ```
 
 ## Quick Start
 
 ```python
-from madeira_memory import Memory
+from echo_memory import Memory
 
 # Initialize
 memory = Memory(db_path="memory.db")
@@ -151,6 +153,12 @@ if result.score > (best['_score'] if best else 0):
                            {"flags": flags}, 
                            result.score)
 ```
+
+## What does ECHO mean?
+
+**E**xperience & **C**ontext **H**istory **O**ptimizer
+
+ECHO is designed to give LLM agents persistent memory across runs. Like an echo chamber that remembers what worked and what didn't, it helps agents learn from experience and avoid repeating mistakes.
 
 ## License
 

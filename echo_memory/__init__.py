@@ -1,8 +1,10 @@
 """
-MADEIRA Memory - Persistent memory system for LLM agents.
+ECHO - Experience & Context History Optimizer
+
+Persistent memory system for LLM agents with lesson learning and context retrieval.
 
 Simple usage:
-    from madeira_memory import Memory
+    from echo_memory import Memory
     
     memory = Memory(db_path="memory.db")
     
