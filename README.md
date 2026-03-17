@@ -118,46 +118,129 @@ Semantic search for similar lessons (requires `use_embeddings=True`).
 
 Get memory statistics (total lessons, contexts, outcome counts).
 
-## Use Cases
+## Examples
 
-**Retry Logic with Memory:**
+### LLM Agent with Retry Memory
+
+Give your agent context from past attempts so it doesn't repeat mistakes.
+
 ```python
-memory = Memory("build_memory.db")
+from echo_memory import Memory
 
-# Load past failures
-context = memory.get_context(repo_url, stage="docker_build")
+memory = Memory("agent_memory.db")
 
-# Pass to LLM
-result = build_with_llm(prompt + context)
+task_id = "user-request-123"
 
-# Save outcome
+# Before calling the LLM, load what happened last time
+context = memory.get_context(task_id, stage="code_generation", limit=5)
+
+prompt = f"""Write a Python script that parses CSV files.
+
+{f'Previous attempts:{chr(10)}{context}' if context else ''}
+"""
+
+# ... call your LLM here ...
+result = call_llm(prompt)
+
+# Save what happened so the next run learns from it
 if result.success:
-    memory.save_lesson(repo_url, "docker_build", "success", 
-                      f"Built with {result.image}", 
-                      data={"dockerfile": result.dockerfile},
-                      outcome="resolved")
+    memory.save_lesson(
+        context_id=task_id,
+        stage="code_generation",
+        lesson_type="success",
+        message=f"Generated working script using {result.approach}",
+        data={"approach": result.approach, "lines_of_code": result.loc},
+        outcome="resolved"
+    )
 else:
-    memory.save_lesson(repo_url, "docker_build", "failure",
-                      f"Failed: {result.error}",
-                      data={"attempted_fix": result.fix},
-                      outcome="failed")
+    memory.save_lesson(
+        context_id=task_id,
+        stage="code_generation",
+        lesson_type="failure",
+        message=f"Failed: {result.error}",
+        data={"approach": result.approach, "error": result.error},
+        outcome="failed"
+    )
 ```
 
-**Optimization with Best Config:**
+### Best Config Tracking
+
+Automatically track the best-performing configuration across runs.
+
 ```python
-# Try to reuse best known config
-best = memory.get_best_config(project, "compile")
+from echo_memory import Memory
+
+memory = Memory("tuning.db")
+
+project = "my-ml-pipeline"
+
+# Check if we already know the best hyperparams
+best = memory.get_best_config(project, "training")
 if best:
-    flags = best['flags']
+    params = {"lr": best["lr"], "batch_size": best["batch_size"]}
 else:
-    flags = default_flags
+    params = {"lr": 0.001, "batch_size": 32}  # defaults
 
-result = compile(flags)
+# ... run training with params ...
+accuracy = train_model(params)
 
-if result.score > (best['_score'] if best else 0):
-    memory.save_best_config(project, "compile", 
-                           {"flags": flags}, 
-                           result.score)
+# Only saves if this score beats the previous best
+memory.save_best_config(
+    context_id=project,
+    stage="training",
+    config=params,
+    score=accuracy
+)
+```
+
+### Semantic Search with Embeddings
+
+Find relevant past lessons by meaning, not just exact match.
+
+```python
+from echo_memory import Memory
+
+# Enable embeddings (requires: pip install echo-memory[transformers])
+memory = Memory("knowledge.db", use_embeddings=True)
+
+# Save some lessons
+memory.save_lesson("api-service", "debugging", "insight",
+                   "Connection timeouts usually mean the upstream DNS is misconfigured",
+                   data={"fix": "check /etc/resolv.conf"})
+
+memory.save_lesson("api-service", "debugging", "success",
+                   "Resolved 502 errors by increasing proxy timeout to 60s",
+                   data={"config": "proxy_read_timeout 60s"})
+
+# Search by meaning — finds relevant lessons even with different wording
+results = memory.search_similar("network requests are failing")
+for r in results:
+    print(f"[{r['similarity']:.2f}] {r['message']}")
+```
+
+### Querying and Filtering Lessons
+
+Pull back specific subsets of your stored experience.
+
+```python
+from echo_memory import Memory
+
+memory = Memory("project.db")
+
+# Get only failures for a specific stage
+failures = memory.get_lessons("my-project", stage="deploy", lesson_type="failure")
+for f in failures:
+    print(f"[{f['timestamp']}] {f['message']}")
+
+# Get formatted context (markdown or plain) to inject into prompts
+md_context = memory.get_context("my-project", stage="deploy", format="markdown")
+plain_context = memory.get_context("my-project", stage="deploy", format="plain")
+
+# Get stats across all stored memory
+stats = memory.get_stats()
+print(f"Total lessons: {stats['total_lessons']}")
+print(f"Contexts tracked: {stats['total_contexts']}")
+print(f"Outcomes: {stats['outcomes']}")
 ```
 
 ## What does ECHO mean?
