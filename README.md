@@ -1,24 +1,23 @@
 # MADEIRA Memory
 
-**Persistent memory system for LLM agents with lesson learning and context retrieval.**
-
-Stop repeating mistakes. Build smarter agents that learn from experience.
+Persistent memory system for LLM agents with lesson learning and context retrieval.
 
 ## Features
 
-- **Structured Lessons** — Save success/failure patterns with typed outcomes
-- **Best Config Tracking** — Automatically track optimal configurations
-- **Context Formatting** — Get ready-to-use context strings for LLM prompts
-- **Semantic Search** — Find similar past experiences (optional, requires transformers)
-- **Simple API** — 3 lines to start using memory
+- **Structured Lessons** - Save success/failure patterns, insights, warnings
+- **Best Config Tracking** - Automatically track optimal configurations per stage
+- **Context Formatting** - Get ready-to-use strings for LLM prompts
+- **Semantic Search** - Optional vector embeddings for similarity search
+- **SQLite Backend** - Lightweight, zero-config persistence
 
 ## Installation
 
 ```bash
-# Basic (no embeddings)
 pip install git+https://github.com/DarrellBest/madeira-memory.git
+```
 
-# With semantic search
+With embeddings support:
+```bash
 pip install git+https://github.com/DarrellBest/madeira-memory.git[transformers]
 ```
 
@@ -28,160 +27,131 @@ pip install git+https://github.com/DarrellBest/madeira-memory.git[transformers]
 from madeira_memory import Memory
 
 # Initialize
-memory = Memory(db_path="agent_memory.db")
+memory = Memory(db_path="memory.db")
 
-# Save a lesson after a task
+# Save a lesson
 memory.save_lesson(
     context_id="project_X",
     stage="build",
     lesson_type="success",
-    message="Docker build succeeded with openjdk:17-alpine",
-    data={"base_image": "openjdk:17-alpine", "build_time_sec": 45},
+    message="Docker build succeeded with openjdk:17",
+    data={"dockerfile": "FROM openjdk:17...", "attempts": 1},
     outcome="resolved"
 )
 
-# Get context for next run (inject into LLM prompt)
+# Get context for next run
 context = memory.get_context("project_X", stage="build", limit=5)
-prompt = f"""
-Build this project using past experience:
+prompt = f"Previous experience:\n{context}\n\nNow build the project..."
 
-{context}
-
-New task: Build version 2.0...
-"""
-
-# Track best configs
+# Track best config
 memory.save_best_config(
     context_id="project_X",
-    stage="optimization",
-    config={"compiler_flags": ["-O3", "-march=native"], "model": "gcc-13"},
-    score=0.92  # Metric to maximize
+    stage="optimize",
+    config={"flags": ["-O3", "-march=native"], "compiler": "gcc"},
+    score=95.2  # e.g., benchmark score
 )
 
-best = memory.get_best_config("project_X", "optimization")
-print(f"Best known config: {best}")
+# Retrieve best config later
+best = memory.get_best_config("project_X", "optimize")
+print(best)  # {'flags': ['-O3', '-march=native'], 'compiler': 'gcc', '_score': 95.2}
 ```
 
-## Use Cases
+## API
 
-### Build Agents
-```python
-# Before Docker build
-build_context = memory.get_context(repo_url, stage="build")
-dockerfile = llm.generate(f"Generate Dockerfile. Past attempts:\n{build_context}")
-
-# After build
-if success:
-    memory.save_lesson(repo_url, "build", "success", f"Built with {base_image}", ...)
-else:
-    memory.save_lesson(repo_url, "build", "failure", f"Failed: {error}", ...)
-```
-
-### Deployment Agents
-```python
-deploy_context = memory.get_context(app_id, stage="deploy")
-deployment_plan = llm.generate(f"Plan deployment. History:\n{deploy_context}")
-```
-
-### Code Review Agents
-```python
-# Learn from past review feedback
-review_context = memory.get_context(repo, stage="review", limit=10)
-feedback = llm.generate(f"Review this PR. Past patterns:\n{review_context}\n\nNew PR: ...")
-```
-
-## API Reference
-
-### `Memory(db_path, use_embeddings=False)`
+### `Memory(db_path="memory.db", use_embeddings=False)`
 
 Initialize memory system.
 
-**Args:**
+**Parameters:**
 - `db_path` (str): Path to SQLite database
-- `use_embeddings` (bool): Enable semantic search (requires `sentence-transformers`)
+- `use_embeddings` (bool): Enable vector embeddings for semantic search
 
 ### `save_lesson(context_id, stage, lesson_type, message, data=None, outcome="unknown")`
 
 Save a lesson.
 
-**Args:**
+**Parameters:**
 - `context_id` (str): Project/repo/task identifier
-- `stage` (str): Task stage (build, deploy, test, etc.)
-- `lesson_type` (str): success | failure | warning | insight
+- `stage` (str): build|deploy|test|debug etc
+- `lesson_type` (str): success|failure|warning|insight
 - `message` (str): Human-readable summary
-- `data` (dict): Structured metadata
-- `outcome` (str): resolved | failed | partial
+- `data` (dict, optional): Structured metadata
+- `outcome` (str): resolved|failed|partial
 
-### `get_context(context_id, stage=None, limit=5, format="markdown") -> str`
+### `get_lessons(context_id, stage=None, lesson_type=None, outcome=None, limit=10)`
 
-Get formatted context for LLM prompt.
+Retrieve lessons matching criteria.
 
-**Returns:** Markdown or plain text string ready to inject into prompts
+**Returns:** List of lesson dicts
 
-### `get_lessons(context_id, stage=None, lesson_type=None, outcome=None, limit=10) -> List[dict]`
+### `get_context(context_id, stage=None, limit=5, format="markdown")`
 
-Query lessons programmatically.
+Get formatted context string for LLM prompts.
+
+**Returns:** Formatted string (markdown or plain)
 
 ### `save_best_config(context_id, stage, config, score)`
 
-Track best known configuration for a stage.
+Save the best known configuration for a stage. Only updates if score is higher than existing.
 
-### `get_best_config(context_id, stage) -> dict | None`
+### `get_best_config(context_id, stage)`
 
-Retrieve best config for a stage.
+Retrieve the best known configuration.
 
-### `search_similar(query, context_id=None, limit=5) -> List[dict]`
+**Returns:** Config dict with `_score` and `_timestamp` fields, or None
 
-Semantic search for similar lessons (requires embeddings).
+### `search_similar(query, context_id=None, limit=5)`
 
-### `get_stats() -> dict`
+Semantic search for similar lessons (requires `use_embeddings=True`).
 
-Get memory statistics.
+**Returns:** List of lessons with similarity scores
 
-## Schema
+### `get_stats()`
 
-**Lessons table:**
-- `context_id`: Project/repo/task identifier
-- `stage`: Task stage (build, deploy, etc.)
-- `lesson_type`: success | failure | warning | insight
-- `message`: Human-readable summary
-- `data`: JSON metadata
-- `outcome`: resolved | failed | partial
-- `timestamp`: Auto-generated
-- `embedding`: Vector embedding (optional)
+Get memory statistics (total lessons, contexts, outcome counts).
 
-**Best Configs table:**
-- `context_id`: Project/repo identifier
-- `stage`: Task stage
-- `config`: JSON configuration
-- `score`: Metric to maximize
-- `timestamp`: Auto-generated
+## Use Cases
 
-## Advanced: Semantic Search
-
+**Retry Logic with Memory:**
 ```python
-memory = Memory("memory.db", use_embeddings=True)
+memory = Memory("build_memory.db")
 
-# Save some lessons...
-memory.save_lesson("proj1", "build", "success", "Maven build with Java 17 worked")
-memory.save_lesson("proj2", "build", "failure", "Gradle failed with Java 8")
+# Load past failures
+context = memory.get_context(repo_url, stage="docker_build")
 
-# Search by natural language
-results = memory.search_similar("how to build java projects")
-for r in results:
-    print(f"{r['similarity']:.2f}: {r['message']}")
+# Pass to LLM
+result = build_with_llm(prompt + context)
+
+# Save outcome
+if result.success:
+    memory.save_lesson(repo_url, "docker_build", "success", 
+                      f"Built with {result.image}", 
+                      data={"dockerfile": result.dockerfile},
+                      outcome="resolved")
+else:
+    memory.save_lesson(repo_url, "docker_build", "failure",
+                      f"Failed: {result.error}",
+                      data={"attempted_fix": result.fix},
+                      outcome="failed")
 ```
 
-## Why This Exists
+**Optimization with Best Config:**
+```python
+# Try to reuse best known config
+best = memory.get_best_config(project, "compile")
+if best:
+    flags = best['flags']
+else:
+    flags = default_flags
 
-LLM agents are powerful but stateless. They repeat mistakes, forget what worked, and waste API calls. **MADEIRA Memory** gives agents persistent memory so they improve over time.
+result = compile(flags)
 
-Originally built for [madeira-debloat](https://github.com/DarrellBest/madeira-debloat), a Java debloating pipeline that learns from failed Docker builds and optimization attempts.
+if result.score > (best['_score'] if best else 0):
+    memory.save_best_config(project, "compile", 
+                           {"flags": flags}, 
+                           result.score)
+```
 
 ## License
 
 MIT
-
-## Author
-
-Darrell Best

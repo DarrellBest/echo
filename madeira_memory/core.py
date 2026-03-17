@@ -3,7 +3,6 @@ Unified memory system combining lessons (structured feedback) with vector/embedd
 """
 
 import json
-import os
 import sqlite3
 from datetime import datetime
 from typing import List, Dict, Optional, Any
@@ -63,7 +62,7 @@ class Memory:
             )
         """)
         
-        # Best configs table (optimization: track best known configurations)
+        # Best configs table
         c.execute("""
             CREATE TABLE IF NOT EXISTS best_configs (
                 context_id TEXT NOT NULL,
@@ -91,21 +90,10 @@ class Memory:
         data: Optional[Dict[str, Any]] = None,
         outcome: str = "unknown"
     ):
-        """
-        Save a lesson (success/failure/insight).
-        
-        Args:
-            context_id: Project/repo/task identifier
-            stage: build|deploy|debloat|test etc
-            lesson_type: success|failure|warning|insight
-            message: Human-readable summary
-            data: Structured metadata (dict)
-            outcome: resolved|failed|partial
-        """
+        """Save a lesson (success/failure/insight)."""
         conn = sqlite3.connect(self.db_path)
         c = conn.cursor()
         
-        # Compute embedding if enabled
         embedding_blob = None
         if self.encoder:
             import numpy as np
@@ -116,13 +104,9 @@ class Memory:
             INSERT INTO lessons (context_id, stage, lesson_type, message, data, outcome, embedding)
             VALUES (?, ?, ?, ?, ?, ?, ?)
         """, (
-            context_id,
-            stage,
-            lesson_type,
-            message,
+            context_id, stage, lesson_type, message,
             json.dumps(data) if data else None,
-            outcome,
-            embedding_blob
+            outcome, embedding_blob
         ))
         
         conn.commit()
@@ -136,11 +120,7 @@ class Memory:
         outcome: Optional[str] = None,
         limit: int = 10
     ) -> List[Dict[str, Any]]:
-        """
-        Retrieve lessons matching criteria.
-        
-        Returns list of dicts with keys: id, context_id, stage, lesson_type, message, data, outcome, timestamp
-        """
+        """Retrieve lessons matching criteria."""
         conn = sqlite3.connect(self.db_path)
         c = conn.cursor()
         
@@ -186,18 +166,7 @@ class Memory:
         limit: int = 5,
         format: str = "markdown"
     ) -> str:
-        """
-        Get formatted context string ready to inject into LLM prompt.
-        
-        Args:
-            context_id: Project/repo/task identifier
-            stage: Filter by stage (optional)
-            limit: Max lessons to include
-            format: "markdown" | "plain"
-        
-        Returns:
-            Formatted string suitable for LLM context
-        """
+        """Get formatted context string ready to inject into LLM prompt."""
         lessons = self.get_lessons(context_id, stage=stage, limit=limit)
         
         if not lessons:
@@ -226,29 +195,17 @@ class Memory:
         config: Dict[str, Any],
         score: float
     ):
-        """
-        Save the best known configuration for a stage.
-        
-        Args:
-            context_id: Project/repo/task identifier
-            stage: build|deploy|debloat etc
-            config: Configuration dict (e.g., {"flags": ["-O3"], "model": "gpt-4"})
-            score: Metric to maximize (e.g., reduction %, accuracy)
-        """
+        """Save the best known configuration for a stage."""
         conn = sqlite3.connect(self.db_path)
         c = conn.cursor()
         
-        # Check if we have a better config already
-        c.execute("""
-            SELECT score FROM best_configs WHERE context_id = ? AND stage = ?
-        """, (context_id, stage))
+        c.execute("SELECT score FROM best_configs WHERE context_id = ? AND stage = ?", (context_id, stage))
         row = c.fetchone()
         
         if row and row[0] >= score:
             conn.close()
-            return  # Existing config is better
+            return
         
-        # Insert or replace
         c.execute("""
             INSERT OR REPLACE INTO best_configs (context_id, stage, config, score)
             VALUES (?, ?, ?, ?)
@@ -257,16 +214,8 @@ class Memory:
         conn.commit()
         conn.close()
     
-    def get_best_config(
-        self,
-        context_id: str,
-        stage: str
-    ) -> Optional[Dict[str, Any]]:
-        """
-        Get the best known configuration for a stage.
-        
-        Returns config dict or None if no record exists.
-        """
+    def get_best_config(self, context_id: str, stage: str) -> Optional[Dict[str, Any]]:
+        """Get the best known configuration for a stage."""
         conn = sqlite3.connect(self.db_path)
         c = conn.cursor()
         
@@ -291,22 +240,11 @@ class Memory:
         context_id: Optional[str] = None,
         limit: int = 5
     ) -> List[Dict[str, Any]]:
-        """
-        Semantic search for similar lessons (requires embeddings enabled).
-        
-        Args:
-            query: Natural language query
-            context_id: Optional filter by context
-            limit: Max results
-        
-        Returns:
-            List of lessons with similarity scores
-        """
+        """Semantic search for similar lessons (requires embeddings enabled)."""
         if not self.encoder:
             raise RuntimeError("Embeddings not enabled. Initialize with use_embeddings=True")
         
         import numpy as np
-        
         query_emb = self.encoder.encode(query)
         
         conn = sqlite3.connect(self.db_path)
@@ -330,7 +268,6 @@ class Memory:
                 continue
             emb = np.frombuffer(emb_blob, dtype=np.float32)
             
-            # Cosine similarity
             similarity = np.dot(query_emb, emb) / (np.linalg.norm(query_emb) * np.linalg.norm(emb))
             
             results.append({
