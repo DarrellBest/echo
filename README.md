@@ -15,12 +15,18 @@ Persistent memory system for LLM agents with lesson learning and context retriev
 ## Installation
 
 ```bash
-pip install git+https://github.com/DarrellBest/echo.git
+pip install echo-memory
 ```
 
 With embeddings support:
 ```bash
-pip install git+https://github.com/DarrellBest/echo.git[transformers]
+pip install echo-memory[transformers]
+```
+
+Or install from source:
+```bash
+pip install git+https://github.com/DarrellBest/echo.git
+pip install git+https://github.com/DarrellBest/echo.git[transformers]  # with embeddings
 ```
 
 ## Quick Start

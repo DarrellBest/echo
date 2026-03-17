@@ -37,7 +37,7 @@ class Memory:
             except ImportError:
                 raise ImportError(
                     "Embeddings require sentence-transformers. "
-                    "Install with: pip install madeira-memory[transformers]"
+                    "Install with: pip install echo-memory[transformers]"
                 )
         else:
             self.encoder = None

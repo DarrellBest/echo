@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-Example usage of MADEIRA Memory
+Example usage of Echo Memory
 """
 
-from madeira_memory import Memory
+from echo_memory import Memory
 
 # Initialize memory
 memory = Memory(db_path="example_memory.db")
 
-print("=== MADEIRA Memory Example ===\n")
+print("=== Echo Memory Example ===\n")
 
 # Simulate a build pipeline learning from failures
 print("1. First attempt: Base image too old")
